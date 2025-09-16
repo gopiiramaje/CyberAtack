@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Cyber Attack Dashboard — Fixed (Advanced)</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script src="https://unpkg.com/leaflet-ant-path/dist/leaflet-ant-path.min.js"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster-src.js"></script>
+
+    <style>
+        :root {
+            --bg: #071021;
+            --panel: rgba(6,10,18,0.7);
+            --accent-neon: #38fff7;
+            --accent-warm: #ff7a59;
+            --muted: #9aa7b2;
+            --glass: rgba(255,255,255,0.03);
+            --hud-bg: rgba(0,0,0,0.35);
+        }
+
+        html,body { height: 100%; margin: 0; font-family: Inter, system-ui, "Segoe UI", Roboto, Arial; background: linear-gradient(180deg,#01030a 0%, #071021 100%); color: #dbe9f8; }
+        a { color: var(--accent-neon); }
+
+        .container {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 12px;
+            height: 100vh;
+            padding: 12px;
+            box-sizing: border-box;
+        }
+
+        .panel {
+            background: var(--panel);
+            border-radius: 12px;
+            padding: 12px;
+            box-shadow: 0 6px 22px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        h2 { margin: 0 0 6px 0; font-size: 18px; color: var(--accent-neon); }
+        .small { font-size: 12px; color: var(--muted); }
+
+        .main { display: flex; flex-direction: column; gap: 12px; }
+
+        #map { border-radius: 12px; height: calc(100vh - 140px); box-shadow: 0 8px 36px rgba(0,0,0,0.7); border: 1px solid rgba(255,255,255,0.03); }
+
+        .hud {
+            display:flex;
+            gap:12px;
+            align-items:center;
+            position: absolute;
+            right: 28px;
+            top: 24px;
+            z-index: 999;
+            background: var(--hud-bg);
+            padding: 8px 10px;
+            border-radius: 10px;
+            backdrop-filter: blur(4px);
+            color: #e6f6f9;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+        }
+
+        .hud .item { display:flex; flex-direction:column; min-width: 80px; }
+        .hud .label { font-size: 11px; color: var(--muted); }
+        .hud .value { font-weight: 700; font-size: 14px; color: var(--accent-neon); }
+
+        .control-group { background: var(--glass); padding: 8px; border-radius: 8px; }
+        .control-row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+        .checkbox-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
+
+        .btn {
+            background: linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+            color: var(--accent-neon);
+            border: 1px solid rgba(255,255,255,0.04);
+            padding: 6px 10px; border-radius: 8px; font-weight:600; cursor:pointer;
+        }
+        .btn.ghost { color: var(--muted); border: 1px solid rgba(255,255,255,0.02); }
+
+        #attackTable {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            color: #cfeaf2;
+            margin-top: 6px;
+            background: rgba(0,0,0,0.25);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        #attackTable th, #attackTable td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.02); text-align:left; }
+        #attackTable thead th { color: var(--muted); font-size:12px; background:transparent; border-bottom: 1px solid rgba(255,255,255,0.03); }
+        #attackTable tbody tr:hover { background: rgba(255,255,255,0.02); }
+        #attackTable td { text-align: center; }
+
+        .pulse {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.12);
+            position: relative;
+            box-shadow: 0 0 6px rgba(255,255,255,0.06);
+            border: 2px solid rgba(255,255,255,0.06);
+        }
+        .pulse::after {
+            content: "";
+            display:block; position:absolute; left: -6px; top:-6px; right:-6px; bottom:-6px;
+            border-radius:inherit; background: rgba(56,255,247,0.12);
+            animation: pulse-ring 1.5s infinite;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.6); opacity: 0.9; }
+            100% { transform: scale(1.8); opacity: 0; }
+        }
+
+        .legend { display:flex; flex-direction:column; gap:6px; margin-top:6px; color:var(--muted); font-size:13px; }
+        .legend .row { display:flex; gap:8px; align-items:center; }
+        .swatch { width:12px; height:12px; border-radius:3px; display:inline-block; }
+
+        @media (max-width: 900px) {
+            .container { grid-template-columns: 1fr; grid-auto-rows: auto; padding:10px; }
+            #map { height: 55vh; }
+            .hud { right: 12px; top: auto; bottom: 24px; }
+        }
+
+        .marker-cluster-small { background-color: rgba(30,30,30,0.85); color: var(--accent-neon); border: 2px solid rgba(255,255,255,0.03); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <aside class="panel" aria-label="Controls and Filters">
+            <div>
+                <h2>Cyber Attack Dashboard</h2>
+                <div class="small">Live events powered by your FastAPI backend (unchanged).</div>
+            </div>
+
+            <div class="control-group" aria-hidden="false">
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                    <div class="small">Playback</div>
+                    <div style="display:flex;gap:8px">
+                        <button id="btnPause" class="btn">Pause</button>
+                        <button id="btnClear" class="btn ghost">Clear</button>
+                    </div>
+                </div>
+
+                <div style="margin-top:8px">
+                    <label class="small">Replay speed</label>
+                    <input id="replaySpeed" type="range" min="0.25" max="3" step="0.25" value="1" style="width:100%">
+                </div>
+
+                <div style="margin-top:8px">
+                    <label class="small">Marker TTL (seconds)</label>
+                    <input id="ttlRange" type="range" min="5" max="180" step="5" value="60" style="width:100%">
+                    <div class="small" id="ttlLabel">60s</div>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <div class="small">Filters</div>
+                <div class="checkbox-row" id="typeFilters">
+                    <label><input type="checkbox" value="DDoS" checked> DDoS</label>
+                    <label><input type="checkbox" value="Malware" checked> Malware</label>
+                    <label><input type="checkbox" value="Phishing" checked> Phishing</label>
+                    <label><input type="checkbox" value="SQL Injection" checked> SQL Injection</label>
+                </div>
+
+                <div style="margin-top:8px">
+                    <label class="small">Min intensity</label>
+                    <input id="minIntensity" type="range" min="0" max="10" step="1" value="0" style="width:100%">
+                    <div class="small" id="minIntensityLabel">0</div>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <div class="small">Legend</div>
+                <div class="legend">
+                    <div class="row"><span class="swatch" style="background:#e04b4b"></span> DDoS</div>
+                    <div class="row"><span class="swatch" style="background:#ff9f40"></span> Malware</div>
+                    <div class="row"><span class="swatch" style="background:#3b82f6"></span> Phishing</div>
+                    <div class="row"><span class="swatch" style="background:#22c55e"></span> SQL Injection</div>
+                </div>
+            </div>
+
+            <div style="margin-top:auto">
+                <div class="small">Status</div>
+                <div id="status" style="font-weight:700; margin-top:6px">Connecting...</div>
+            </div>
+        </aside>
+
+        <main class="main" role="main">
+            <div id="map" aria-hidden="false"></div>
+
+            <div class="hud" role="status" aria-live="polite">
+                <div class="item"><div class="label">Total</div><div id="totalValue" class="value">0</div></div>
+                <div class="item"><div class="label">Active Markers</div><div id="activeValue" class="value">0</div></div>
+                <div class="item"><div class="label">Top Attack</div><div id="topValue" class="value">—</div></div>
+            </div>
+
+            <table id="attackTable" aria-live="polite" role="table" style="margin-top:8px">
+                <thead>
+                    <tr><th>Time</th><th>Source</th><th>Target</th><th>Type</th><th>Intensity</th></tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </main>
+    </div>
+
+    <script>
+        // -------------------- Config --------------------
+        const DEFAULT_WS = (() => {
+            const host = window.location.hostname || "localhost";
+            const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+            return `${scheme}://${host}:8000/ws`;
+        })();
+        const WS_URL = typeof window.__WS_URL__ !== "undefined" ? window.__WS_URL__ : DEFAULT_WS;
+
+        const MAX_ROWS = 200;
+        const INITIAL_BACKOFF = 1000;
+        const MAX_BACKOFF = 30000;
+
+        const tableBody = document.querySelector("#attackTable tbody");
+        const statusEl = document.getElementById("status");
+        const totalValue = document.getElementById("totalValue");
+        const activeValue = document.getElementById("activeValue");
+        const topValue = document.getElementById("topValue");
+
+        const typeFilterNodes = Array.from(document.querySelectorAll("#typeFilters input[type=checkbox]"));
+        const minIntensityEl = document.getElementById("minIntensity");
+        const minIntensityLabel = document.getElementById("minIntensityLabel");
+        const ttlRange = document.getElementById("ttlRange");
+        const ttlLabel = document.getElementById("ttlLabel");
+        const btnPause = document.getElementById("btnPause");
+        const btnClear = document.getElementById("btnClear");
+        const replaySpeedEl = document.getElementById("replaySpeed");
+
+        const map = L.map('map', { zoomControl: true }).setView([20, 0], 2);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/">OSM</a> contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        const markerCluster = L.markerClusterGroup({
+            chunkedLoading: true,
+            maxClusterRadius: 40,
+            showCoverageOnHover: false,
+        });
+        map.addLayer(markerCluster);
+
+        const activeLayers = new Set();
+        const recentEvents = [];
+        let totalEvents = 0;
+        let paused = false;
+        let replaySpeed = parseFloat(replaySpeedEl.value) || 1;
+        let markerTTL = Number(ttlRange.value) * 1000;
+        let reconnectDelay = INITIAL_BACKOFF;
+        let pingTimer = null;
+        let ws = null;
+        let shouldStop = false;
+
+        const idToLayers = new Map();
+        const layerTimers = new Map();
+
+        // -------------------- Helpers --------------------
+        function safeClassName(s) {
+            return s ? String(s).replace(/[^a-zA-Z0-9]/g, "") : "";
+        }
+
+        function mapTypeToColor(type) {
+            const t = (type || "").toLowerCase();
+            if (t.includes("ddos")) return "#e04b4b";
+            if (t.includes("malware")) return "#ff9f40";
+            if (t.includes("phish")) return "#3b82f6";
+            if (t.includes("sql")) return "#22c55e";
+            return "#888888";
+        }
+
+        function intensityToRadius(intensity) {
+            const n = Number(intensity) || 6;
+            return Math.max(4, Math.min(20, 4 + Math.round((n / 10) * 16)));
+        }
+
+        function shouldShowByFilters(evt) {
+            const minI = Number(minIntensityEl.value || 0);
+            if ((evt.intensity ?? evt.score ?? 0) < minI) return false;
+
+            const checked = typeFilterNodes.filter(n => n.checked).map(n => n.value.toLowerCase());
+            const t = (evt.attack_type || evt.type || "").toLowerCase();
+            if (checked.length === 0) return true;
+            return checked.some(c => t.includes(c.toLowerCase()));
+        }
+
+        // -------------------- Table row + stats --------------------
+        function addRow(evt) {
+            const src = evt.source || evt.src_ip || "-";
+            const dst = evt.target || evt.dst_ip || "-";
+            const type = evt.attack_type || evt.type || "unknown";
+            const intensity = evt.intensity ?? evt.score ?? "-";
+            const ts = evt.time_human ||
+                (evt.timestamp ? new Date(evt.timestamp * 1000).toLocaleTimeString() :
+                    new Date().toLocaleTimeString());
+
+            const row = document.createElement("tr");
+            const cls = safeClassName(type);
+            if (cls) row.classList.add(cls);
+
+            const tdTime = document.createElement("td"); tdTime.textContent = ts; tdTime.className = "small"; row.appendChild(tdTime);
+            const tdSrc = document.createElement("td"); tdSrc.textContent = String(src); tdSrc.className = "small"; row.appendChild(tdSrc);
+            const tdDst = document.createElement("td"); tdDst.textContent = String(dst); tdDst.className = "small"; row.appendChild(tdDst);
+            const tdType = document.createElement("td"); tdType.textContent = String(type); row.appendChild(tdType);
+            const tdIntensity = document.createElement("td"); tdIntensity.textContent = String(intensity); row.appendChild(tdIntensity);
+
+            if (tableBody.firstChild) tableBody.insertBefore(row, tableBody.firstChild); else tableBody.appendChild(row);
+            row.classList.add("flash");
+            setTimeout(() => row.classList.remove("flash"), 1200);
+
+            while (tableBody.rows.length > MAX_ROWS) tableBody.deleteRow(-1);
+
+            // Stats update
+            totalEvents += 1;
+            totalValue.textContent = totalEvents.toString();
+
+            const currentTop = Number(topValue.dataset.value || 0);
+            const thisIntensity = Number(evt.intensity ?? evt.score ?? 0);
+            if (thisIntensity > currentTop) {
+                topValue.dataset.value = String(thisIntensity);
+                topValue.textContent = `${thisIntensity}`;
+            }
+        }
+
+        // produce a clusterable marker with divIcon
+        function makeClusterMarker(lat, lon, color, radius, popupHtml, pulse = false) {
+            const html = pulse
+                ? `<div class="pulse" style="background:${color}; border-color: rgba(255,255,255,0.12)"></div>`
+                : `<div style="
+                    width:${radius * 2}px;height:${radius * 2}px;border-radius:50%;
+                    background:${color}; border: 2px solid rgba(255,255,255,0.06);
+                    box-shadow: 0 0 8px ${color};
+                    " title="marker"></div>`;
+            const icon = L.divIcon({ html, className: 'custom-divicon', iconSize: [radius * 2, radius * 2], iconAnchor: [radius, radius] });
+            return L.marker([lat, lon], { icon });
+        }
+
+        // -------------------- Visual: markers + animated arc --------------------
+        function addVisualForEvent(evt) {
+            const srcLat = evt?.src_geo?.lat;
+            const srcLon = evt?.src_geo?.lon;
+            const dstLat = evt?.dst_geo?.lat;
+            const dstLon = evt?.dst_geo?.lon;
+
+            if (srcLat == null || srcLon == null || dstLat == null || dstLon == null) {
+                console.debug('Skipping event: no valid coordinates', evt);
+                return null;
+            }
+
+            const color = mapTypeToColor(evt.attack_type);
+            const radius = intensityToRadius(evt.intensity);
+
+            const srcMarker = makeClusterMarker(srcLat, srcLon, color, radius, `<strong>Src:</strong> ${evt.source || '-'}<br/><strong>Type:</strong> ${evt.attack_type || '-'}<br/><strong>Intensity:</strong> ${evt.intensity || '-'}`, false);
+            const dstMarker = makeClusterMarker(dstLat, dstLon, color, 11, `<strong>Target:</strong> ${evt.target || '-'}<br/><strong>Coords:</strong> ${dstLat}, ${dstLon}`, true);
+
+            markerCluster.addLayer(srcMarker);
+            markerCluster.addLayer(dstMarker);
+
+            // create arc with graceful fallback
+            let arc = null;
+            const arcOptions = {
+                paused: false,
+                reverse: false,
+                delay: Math.max(300, Math.round(1000 / (replaySpeed || 1))),
+                weight: Math.max(1, Math.round((evt.intensity || 1) / 2)),
+                color: color,
+                pulseColor: '#ffffff',
+                dashArray: [10, 20],
+                opacity: 0.95
+            };
+
+            try {
+                if (L.polyline && typeof L.polyline.antPath === "function") {
+                    arc = L.polyline.antPath([[srcLat, srcLon], [dstLat, dstLon]], arcOptions);
+                } else if (typeof L.antPath === "function") {
+                    arc = L.antPath([[srcLat, srcLon], [dstLat, dstLon]], arcOptions);
+                } else {
+                    // fallback dashed polyline if plugin missing
+                    arc = L.polyline([[srcLat, srcLon], [dstLat, dstLon]], { color: color, weight: arcOptions.weight, opacity: 0.8, dashArray: "6,8" });
+                }
+                if (arc) arc.addTo(map);
+            } catch (err) {
+                console.warn("arc/antPath creation failed, falling back to polyline:", err);
+                arc = L.polyline([[srcLat, srcLon], [dstLat, dstLon]], { color: color, weight: Math.max(1, Math.round((evt.intensity || 1) / 2)), opacity: 0.8, dashArray: "6,8" });
+                arc.addTo(map);
+            }
+
+            const id = evt.id || (`evt-${Date.now()}-${Math.random().toString(36).slice(2,8)}`);
+            activeLayers.add(id);
+            idToLayers.set(id, { markers: [srcMarker, dstMarker], arc });
+
+            // schedule removal
+            const ttl = markerTTL;
+            const timer = setTimeout(() => {
+                removeLayersForId(id);
+            }, ttl);
+            layerTimers.set(id, timer);
+
+            updateActiveValue();
+            console.debug("Added visuals:", id);
+            return id;
+        }
+
+        function removeLayersForId(id) {
+            const payload = idToLayers.get(id);
+            if (!payload) return;
+            const { markers = [], arc } = payload;
+            markers.forEach(m => {
+                try {
+                    if (markerCluster.hasLayer(m)) markerCluster.removeLayer(m);
+                    if (map.hasLayer(m)) map.removeLayer(m);
+                } catch (e) {}
+            });
+            try { if (arc && map.hasLayer(arc)) map.removeLayer(arc); } catch (e) {}
+            idToLayers.delete(id);
+            const t = layerTimers.get(id);
+            if (t) { clearTimeout(t); layerTimers.delete(id); } // <- fixed: delete by id
+            activeLayers.delete(id);
+            updateActiveValue();
+            console.debug("Removed visuals:", id);
+        }
+
+        function updateActiveValue() {
+            activeValue.textContent = String(activeLayers.size);
+        }
+
+        function clearAllVisuals() {
+            for (const t of layerTimers.values()) clearTimeout(t);
+            layerTimers.clear();
+
+            for (const [id, payload] of idToLayers.entries()) {
+                const { markers = [], arc } = payload;
+                markers.forEach(m => {
+                    try {
+                        if (markerCluster.hasLayer(m)) markerCluster.removeLayer(m);
+                        if (map.hasLayer(m)) map.removeLayer(m);
+                    } catch (e) {}
+                });
+                try { if (arc && map.hasLayer(arc)) map.removeLayer(arc); } catch (e) {}
+            }
+            idToLayers.clear();
+            activeLayers.clear();
+            updateActiveValue();
+            console.debug("Cleared all visuals");
+        }
+
+        // -------------------- WebSocket with backoff + ping --------------------
+        function scheduleReconnect() {
+            const jitter = Math.random() * 0.3 + 0.85;
+            const delay = Math.min(MAX_BACKOFF, reconnectDelay) * jitter;
+            statusEl.textContent = `Disconnected — reconnecting in ${Math.round(delay/1000)}s`;
+            setTimeout(connect, delay);
+            reconnectDelay = Math.min(MAX_BACKOFF, Math.round(reconnectDelay * 1.5));
+        }
+
+        function connect() {
+            if (shouldStop) return;
+            statusEl.textContent = `Connecting to ${WS_URL}...`;
+            try {
+                ws = new WebSocket(WS_URL);
+            } catch (e) {
+                console.error("WebSocket construction error", e);
+                reconnectDelay = Math.min(MAX_BACKOFF, reconnectDelay * 1.5);
+                scheduleReconnect();
+                return;
+            }
+
+            ws.onopen = () => {
+                statusEl.textContent = "WebSocket connected";
+                reconnectDelay = INITIAL_BACKOFF;
+                if (pingTimer) clearInterval(pingTimer);
+                pingTimer = setInterval(() => {
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        try { ws.send("ping"); } catch (e) { /* ignore */ }
+                    }
+                }, 30000);
+            };
+
+            ws.onmessage = (ev) => {
+                if (typeof ev.data === "string") {
+                    const s = ev.data.trim();
+                    if (s === "pong" || s === '"pong"' || s === "heartbeat" || s === '"heartbeat"') return;
+                }
+
+                let data = null;
+                try {
+                    data = JSON.parse(ev.data);
+                } catch (e) {
+                    console.warn("Non-JSON message from WS (ignored):", ev.data);
+                    return;
+                }
+
+                if (data && (data.type === "pong" || data.type === "heartbeat")) return;
+
+                let looksLikeEvent = false;
+                if (data && data.type === 'attack') {
+                  looksLikeEvent = true;
+                } else if (data && (data.source || data.src_ip) && (data.target || data.dst_ip) && (data.src_geo?.lat != null) && (data.dst_geo?.lat != null)) {
+                  looksLikeEvent = true;
+                }
+
+                if (looksLikeEvent) {
+                    recentEvents.unshift(data);
+                    if (recentEvents.length > 5000) recentEvents.pop();
+
+                    if (!paused && shouldShowByFilters(data)) {
+                        addRow(data);
+                        addVisualForEvent(data);
+                    }
+                }
+            };
+
+            ws.onclose = (event) => {
+                if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+                statusEl.textContent = `Disconnected — retrying...`;
+                scheduleReconnect();
+            };
+
+            ws.onerror = (err) => {
+                console.error("WS error:", err);
+            };
+        }
+
+        // start
+        connect();
+
+        // -------------------- Controls wiring --------------------
+        minIntensityEl.addEventListener("input", () => {
+            minIntensityLabel.textContent = minIntensityEl.value;
+        });
+
+        ttlRange.addEventListener("input", () => {
+            ttlLabel.textContent = ttlRange.value + "s";
+            markerTTL = Number(ttlRange.value) * 1000;
+        });
+
+        replaySpeedEl.addEventListener("input", () => {
+            replaySpeed = parseFloat(replaySpeedEl.value);
+        });
+
+        typeFilterNodes.forEach(n => n.addEventListener("change", () => {
+            clearAllVisuals();
+            const toShow = recentEvents.slice(0, 500).reverse();
+            toShow.forEach(evt => {
+                if (shouldShowByFilters(evt) && !paused) {
+                    addVisualForEvent(evt);
+                }
+            });
+        }));
+
+        btnPause.addEventListener("click", () => {
+            paused = !paused;
+            btnPause.textContent = paused ? "Resume" : "Pause";
+            statusEl.textContent = paused ? "Paused (live drawing suppressed)" : "Connected";
+            if (!paused) {
+                const toShow = recentEvents.slice(0, 200).reverse();
+                toShow.forEach(evt => {
+                    if (shouldShowByFilters(evt)) {
+                        addRow(evt);
+                        addVisualForEvent(evt);
+                    }
+                });
+            }
+        });
+
+        btnClear.addEventListener("click", () => {
+            clearAllVisuals();
+            while (tableBody.firstChild) tableBody.removeChild(tableBody.firstChild);
+            totalEvents = 0;
+            totalValue.textContent = "0";
+            topValue.dataset.value = "0"; topValue.textContent = "—";
+            recentEvents.length = 0;
+        });
+
+        window.__stopDashboard = () => {
+            shouldStop = true;
+            if (pingTimer) clearInterval(pingTimer);
+            if (ws) try { ws.close(); } catch (e) {}
+            statusEl.textContent = "Stopped";
+        };
+
+        // debugging helper: simulate an event locally
+        window.__testEvent = function() {
+            const sample = {
+                id: 'test-'+Date.now(),
+                type: 'attack',
+                source: '1.2.3.4',
+                target: '10.20.30.40',
+                attack_type: 'DDoS',
+                intensity: Math.floor(Math.random()*10)+1,
+                src_geo: { lat: 19.0760, lon: 72.8777, country: 'IN', city:'Mumbai' },
+                dst_geo: { lat: 37.7749, lon: -122.4194, country: 'US', city:'San Francisco' },
+                timestamp: Math.floor(Date.now()/1000)
+            };
+            recentEvents.unshift(sample);
+            addRow(sample);
+            addVisualForEvent(sample);
+            console.info("Inserted sample event (call __testEvent() again for another).");
+        };
+
+        window.addEventListener('resize', () => { setTimeout(() => map.invalidateSize(), 200); });
+
+        console.info("Advanced fixed dashboard loaded — run __testEvent() in the console to verify visuals.");
+        console.info("antPath available:", typeof L.polyline?.antPath === "function" || typeof L.antPath === "function");
+    </script>
+</body>
+</html>
